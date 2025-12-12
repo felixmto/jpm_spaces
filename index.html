@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JPM Chat Spots</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🤝</text></svg>">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+     crossorigin=""/>
+     
+    <style>
+        body { 
+            margin: 0; 
+            padding: 0; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            display: flex; 
+            height: 100vh; 
+            width: 100vw;
+            overflow: hidden;
+        }
+        
+        /* Sidebar Styles */
+        #sidebar {
+            width: 350px;
+            background: #f8f9fa;
+            border-right: 1px solid #ddd;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+            z-index: 1000;
+            flex-shrink: 0;
+        }
+        
+        #header {
+            padding: 20px;
+            background: #0F4C81; /* Classic Blue */
+            color: white;
+        }
+        
+        #header h2 { margin: 0; font-size: 18px; font-weight: 600; }
+        #header p { margin: 5px 0 0; font-size: 13px; opacity: 0.9; }
+
+        /* Filter Buttons */
+        #filters {
+            padding: 15px;
+            background: #fff;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        
+        .filter-btn {
+            border: 1px solid #e0e0e0;
+            background: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            color: #555;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .filter-btn:hover { background: #f5f5f5; }
+        
+        .filter-btn.active {
+            color: white;
+            border-color: transparent;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* Category Colors */
+        .btn-coffee.active { background: #D2691E; } /* Chocolate */
+        .btn-bar.active { background: #800080; } /* Purple */
+        .btn-seats.active { background: #2E8B57; } /* SeaGreen */
+
+        /* List Styles */
+        #location-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            background: #f8f9fa;
+        }
+
+        .location-item {
+            background: white;
+            padding: 16px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            border: 1px solid #eee;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .location-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            border-color: #ddd;
+        }
+
+        .location-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 4px;
+        }
+
+        .badges {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+        }
+
+        .location-name { font-weight: 700; font-size: 15px; color: #2c3e50; }
+        
+        .location-type-badge { 
+            font-size: 10px; 
+            text-transform: uppercase; 
+            letter-spacing: 0.5px; 
+            font-weight: 700; 
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: white;
+        }
+
+        .badge-common {
+            background-color: #e74c3c; /* Red for high traffic */
+            font-size: 9px;
+        }
+
+        .badge-coffee { background-color: #D2691E; }
+        .badge-bar { background-color: #800080; }
+        .badge-seats { background-color: #2E8B57; }
+
+        .location-address { font-size: 13px; color: #666; margin-bottom: 8px; display: flex; align-items: center; gap: 4px;}
+        
+        .location-note { 
+            font-size: 12px; 
+            color: #4a5568; 
+            background: #f7fafc;
+            padding: 8px;
+            border-radius: 4px;
+            border-left: 3px solid #cbd5e0;
+            line-height: 1.4;
+        }
+
+        /* Map Container */
+        #map { flex: 1; height: 100%; z-index: 1; }
+
+        /* Custom Popup Styles */
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+            box-shadow: 0 3px 14px rgba(0,0,0,0.2);
+        }
+        .leaflet-popup-content {
+            margin: 12px;
+            line-height: 1.5;
+        }
+        .popup-title {
+            font-weight: 700;
+            font-size: 14px;
+            margin-bottom: 4px;
+            display: block;
+        }
+        .popup-address {
+            font-size: 12px;
+            color: #666;
+        }
+        
+        /* Distance Circle Legend */
+        .legend-info {
+            position: absolute;
+            bottom: 30px;
+            left: 20px;
+            background: white;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            z-index: 1000;
+            font-size: 12px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            #sidebar { width: 100%; height: 45%; order: 2; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); }
+            #map { height: 55%; order: 1; }
+            #header { padding: 15px; }
+            #filters { padding: 10px; overflow-x: auto; white-space: nowrap; }
+            .legend-info { bottom: 20px; left: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar -->
+    <div id="sidebar">
+        <div id="header">
+            <h2>JPM Week - Where to Sit & Talk</h2>
+            <p>Places within a 3 block radius (5 min walk)</p>
+        </div>
+        
+        <div id="filters">
+            <button class="filter-btn btn-coffee active" onclick="filterMap('coffee')">☕ Coffee Shops</button>
+            <button class="filter-btn btn-bar active" onclick="filterMap('bar')">🍸 Bars</button>
+            <button class="filter-btn btn-seats active" onclick="filterMap('seats')">🛋️ Public Seating</button>
+        </div>
+
+        <div id="location-list">
+            <!-- List items will be injected here by JS -->
+        </div>
+    </div>
+
+    <!-- Map -->
+    <div id="map"></div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+     crossorigin=""></script>
+
+    <script>
+        // 1. Initialize Map centered on Union Square
+        const map = L.map('map', {
+            zoomControl: false
+        }).setView([37.7879, -122.4075], 16);
+
+        L.control.zoom({
+            position: 'bottomright'
+        }).addTo(map);
+
+        // 2. Add OpenStreetMap Tiles
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            subdomains: 'abcd',
+            maxZoom: 20
+        }).addTo(map);
+
+        // Add 3-block radius circle (approx 400 meters)
+        L.circle([37.7879, -122.4075], {
+            color: '#666',
+            fillColor: '#999',
+            fillOpacity: 0.1,
+            weight: 1,
+            radius: 400 // ~3 blocks / 0.25 miles
+        }).addTo(map);
+        
+        // Add legend for circle
+        const legend = L.control({position: 'bottomleft'});
+        legend.onAdd = function (map) {
+            const div = L.DomUtil.create('div', 'legend-info');
+            div.innerHTML = '🔘 Shaded area is ~3 blocks from Union Square';
+            return div;
+        };
+        legend.addTo(map);
+
+
+        // 3. Define Location Data
+        const locations = [
+            // --- COFFEE SHOPS ---
+            {
+                name: "Mazarine Coffee",
+                type: "coffee",
+                lat: 37.7875, lng: -122.4040,
+                address: "720 Market St",
+                note: "Excellent seating, leather banquettes. Good for business meetings."
+            },
+            {
+                name: "Capital One Café",
+                type: "coffee",
+                lat: 37.7885, lng: -122.4045,
+                address: "101 Post St",
+                note: "Reliable Wi-Fi & upstairs tables. Open to everyone."
+            },
+            {
+                name: "Iron Horse Coffee",
+                type: "coffee",
+                lat: 37.7884, lng: -122.4055,
+                address: "25 Maiden Ln",
+                note: "Closes at 2:30pm. Quiet, tucked away in Maiden Lane."
+            },
+            {
+                name: "One65 Patisserie",
+                type: "coffee",
+                lat: 37.7865, lng: -122.4070,
+                address: "165 O'Farrell St",
+                note: "French bistro style. Refined. Good for an impressive quick meet.",
+                common: true
+            },
+            {
+                name: "Caffé Central",
+                type: "coffee",
+                lat: 37.7863, lng: -122.4065,
+                address: "133 O'Farrell St",
+                note: "Solid option right next to the chaos, usually has tables.",
+                common: true
+            },
+            {
+                name: "Mellis Cafe",
+                type: "coffee",
+                lat: 37.7856, lng: -122.4092,
+                address: "154 Ellis St",
+                note: "Casual deli-style. Good for smoothies and quick sandwiches."
+            },
+            {
+                name: "Bella Cafe",
+                type: "coffee",
+                lat: 37.7892, lng: -122.4063,
+                address: "12 Tillman Pl",
+                note: "Hidden gem in a small alley off Grant. Cozy, neighborhood vibe."
+            },
+            {
+                name: "Starbucks (Powell)",
+                type: "coffee",
+                lat: 37.7864, lng: -122.4081,
+                address: "201 Powell St",
+                note: "The main corner one. Extremely busy, but consistent.",
+                common: true
+            },
+            {
+                name: "Starbucks (Stockton)",
+                type: "coffee",
+                lat: 37.7897, lng: -122.4074,
+                address: "390 Stockton St",
+                note: "Alternative to Powell St. Often slightly less chaotic."
+            },
+            
+            // --- BARS ---
+            {
+                name: "Clock Bar",
+                type: "bar",
+                lat: 37.7877, lng: -122.4084,
+                address: "335 Powell St (Westin St. Francis)",
+                note: "The main hub. Opens 4pm. Very busy, but essential.",
+                common: true,
+                isStar: true
+            },
+            {
+                name: "Cityscape Sky Bar",
+                type: "bar",
+                lat: 37.7860, lng: -122.4105,
+                address: "333 O'Farrell St (Hilton)",
+                note: "46th Floor views. Impressive spot for drinks."
+            },
+             {
+                name: "Pacific Cocktail Haven (P.C.H.)",
+                type: "bar",
+                lat: 37.7890, lng: -122.4090,
+                address: "580 Sutter St",
+                note: "Award-winning cocktails. Slightly removed from the hotel frenzy."
+            },
+            {
+                name: "620 Jones",
+                type: "bar",
+                lat: 37.7870, lng: -122.4125,
+                address: "620 Jones St",
+                note: "Massive heated outdoor patio. Great for groups."
+            },
+
+            // --- PUBLIC SEATING (POPS, Open Air, Lobbies) ---
+            {
+                name: "Crocker Galleria",
+                type: "seats",
+                lat: 37.7895, lng: -122.4030,
+                address: "50 Post St",
+                note: "3 levels of seating, glass ceiling. Good for lunch meetings."
+            },
+            {
+                name: "One Kearny Rooftop",
+                type: "seats",
+                lat: 37.7876, lng: -122.4038,
+                address: "23 Geary St",
+                note: "11th Floor terrace (POPS). Open M-F 10am-5pm. ID required."
+            },
+            {
+                name: "Union Square Plaza",
+                type: "seats",
+                lat: 37.7879, lng: -122.4075,
+                address: "Union Square",
+                note: "Plenty of benches, but noisy.",
+                common: true
+            },
+            {
+                name: "Maiden Lane",
+                type: "seats",
+                lat: 37.7882, lng: -122.4060,
+                address: "Maiden Ln (off Stockton)",
+                note: "Pedestrian-only street. Good for walking chats."
+            }
+        ];
+
+        const markers = {};
+        const listContainer = document.getElementById('location-list');
+
+        // Custom Icons Generator
+        function getIcon(color, isStar) {
+            if (isStar) {
+                // Star shape with YELLOW color
+                return new L.DivIcon({
+                    className: 'custom-div-icon',
+                    html: `<div style="color: #FFD700; font-size: 28px; line-height: 28px; text-shadow: 0 0 3px #000;">★</div>`,
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 18], // Center the star
+                    popupAnchor: [0, -15]
+                });
+            }
+            return new L.DivIcon({
+                className: 'custom-div-icon',
+                html: `<div style="background-color:${color}; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.3);"></div>`,
+                iconSize: [20, 20],
+                iconAnchor: [10, 10],
+                popupAnchor: [0, -12]
+            });
+        }
+
+        const typeColors = {
+            'coffee': '#D2691E',
+            'bar': '#800080',
+            'seats': '#2E8B57'
+        };
+
+        const typeLabels = {
+            'coffee': 'Coffee',
+            'bar': 'Bar',
+            'seats': 'Seating'
+        };
+
+        // 4. Render Markers and List
+        function renderLocations() {
+            listContainer.innerHTML = '';
+            
+            locations.forEach((loc, index) => {
+                // Add Marker to Map
+                const marker = L.marker([loc.lat, loc.lng], {
+                    icon: getIcon(typeColors[loc.type], loc.isStar)
+                }).bindPopup(`
+                    <span class="popup-title">${loc.name}</span>
+                    <span class="popup-address">${loc.address}</span>
+                    ${loc.common ? '<br><span style="color:#e74c3c; font-weight:bold; font-size:11px;">🚩 Common Spot</span>' : ''}
+                `);
+                
+                marker.addTo(map);
+                markers[index] = { marker: marker, type: loc.type };
+
+                // Add Item to Sidebar List
+                const item = document.createElement('div');
+                item.className = `location-item item-${loc.type}`;
+                
+                // Construct badges HTML
+                let badgesHtml = `<div class="badges">`;
+                if (loc.common) {
+                    badgesHtml += `<span class="location-type-badge badge-common">🚩 Common Spot</span>`;
+                }
+                badgesHtml += `<span class="location-type-badge badge-${loc.type}">${typeLabels[loc.type]}</span></div>`;
+
+                item.innerHTML = `
+                    <div class="location-header">
+                        <span class="location-name">${loc.isStar ? '★ ' : ''}${loc.name}</span>
+                        ${badgesHtml}
+                    </div>
+                    <div class="location-address">📍 ${loc.address}</div>
+                    <div class="location-note">${loc.note}</div>
+                `;
+                
+                // Click event to fly to marker
+                item.onclick = () => {
+                    // Highlight selected item (simple visual cue)
+                    document.querySelectorAll('.location-item').forEach(el => el.style.borderLeft = '1px solid #eee');
+                    item.style.borderLeft = `5px solid ${typeColors[loc.type]}`;
+
+                    // Fly to map
+                    map.flyTo([loc.lat, loc.lng], 17);
+                    marker.openPopup();
+                    
+                    // On mobile, maybe scroll map into view?
+                    if (window.innerWidth <= 768) {
+                        document.getElementById('map').scrollIntoView({behavior: 'smooth'});
+                    }
+                };
+
+                listContainer.appendChild(item);
+            });
+        }
+
+        // 5. Filter Functionality
+        const activeFilters = new Set(['coffee', 'bar', 'seats']);
+
+        function filterMap(type) {
+            const btn = document.querySelector(`.filter-btn.btn-${type}`);
+            
+            if (activeFilters.has(type)) {
+                activeFilters.delete(type);
+                btn.classList.remove('active');
+            } else {
+                activeFilters.add(type);
+                btn.classList.add('active');
+            }
+
+            // Update Map and List
+            locations.forEach((loc, index) => {
+                const markerObj = markers[index];
+                const listItem = document.querySelectorAll('.location-item')[index];
+
+                if (activeFilters.has(loc.type)) {
+                    if (!map.hasLayer(markerObj.marker)) map.addLayer(markerObj.marker);
+                    listItem.style.display = 'block';
+                } else {
+                    if (map.hasLayer(markerObj.marker)) map.removeLayer(markerObj.marker);
+                    listItem.style.display = 'none';
+                }
+            });
+        }
+
+        // Initial Render
+        renderLocations();
+
+    </script>
+</body>
+</html>
